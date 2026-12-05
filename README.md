@@ -32,11 +32,6 @@ today), so consumer data never leaves it. It automates
 list pulls, matching, deletion and suppression, status upload, deadline alerts and an
 audit log.
 
-## Status
-
-MVP scaffold: a CLI that runs inside the broker's environment. Hashing is verified
-against CalPrivacy's published test vectors. It has not yet been run against the DROP sandbox.
-
 ## Quick start
 
 Requires Node 20 or newer.
@@ -100,18 +95,6 @@ npm run build      # emits dist/
 | `src/cli.ts` | Thin command-line wrapper over `workflow.ts` |
 | `src/deadlines.ts` | 45-day cycle, 30-day from 2027-01-01 (AB 883) |
 | `src/audit.ts` | Append-only, hash-chained JSONL audit log |
-
-## Known gaps
-
-- Not yet run against the real DROP API. The client follows the official OpenAPI file
-  (DROP Data Broker API 1.3.0), but only a mock server has exercised it.
-- The Greek/Cyrillic/special-Latin character mapping was transcribed from the technical
-  docs, which publish no test vectors for those scripts. Confirm a few names with the
-  hashing tool in the DROP sandbox.
-- DROP validates each record after accepting a file and reports problems by email and in
-  the portal; there is no API for them, so check the portal after `upload`.
-- No Snowflake/BigQuery connectors, webhooks, `amend` CLI flow or alert delivery yet.
-- Service-provider / contractor notification is not automated.
 
 ## Security
 

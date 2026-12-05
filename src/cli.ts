@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { Command } from "commander";
 import { AuditLog, verifyAuditLog } from "./audit.js";
-import { apiKeyFromEnv, loadConfig, openStore } from "./config.js";
+import { apiKeyFromEnv, CONFIG_GUIDE, initConfig, loadConfig, openStore } from "./config.js";
 import { DropClient } from "./drop/client.js";
 import { hashForList } from "./hash.js";
 import { StateDir } from "./state.js";
@@ -32,6 +32,22 @@ async function deps(): Promise<workflow.Deps> {
     openStore: () => openStore(cfg.store),
   };
 }
+
+program
+  .command("init")
+  .description("Create a starter dropnow.config.json in this folder")
+  .action(async () => {
+    const path = await initConfig(program.opts<{ config: string }>().config);
+    console.log(`Created ${path}`);
+    console.log("");
+    console.log("Next:");
+    console.log("  1. Set dataBrokerId to your 4-digit DROP Data Broker ID.");
+    console.log("  2. Point the store SQL (selectSql, deleteSql, optOutSql) at your own tables.");
+    console.log("  3. Set DROPNOW_API_KEY, and DROPNOW_PG_URL for Postgres, in your environment.");
+    console.log("  4. Check hashing with `dropnow hash Email anna.smith@domain.com`, then run `dropnow pull`.");
+    console.log("");
+    console.log(`Guide: ${CONFIG_GUIDE}`);
+  });
 
 program
   .command("pull")

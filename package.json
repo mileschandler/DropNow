@@ -1,6 +1,6 @@
 {
   "name": "dropnow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "California DROP deletion-list processing for small data brokers. Runs inside your own environment.",
   "license": "Apache-2.0",
   "repository": {

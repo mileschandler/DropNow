@@ -43,7 +43,7 @@ Requires Node 20 or newer.
 
 ```sh
 npm install -g dropnow
-cp "$(npm root -g)/dropnow/dropnow.config.example.json" dropnow.config.json   # set dataBrokerId and store SQL
+dropnow init                      # writes dropnow.config.json; set dataBrokerId and store SQL
 export DROPNOW_API_KEY=...        # from DROP portal > Consumer Deletion Lists > API Key
 export DROPNOW_PG_URL=postgres://...
 

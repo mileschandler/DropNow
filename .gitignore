@@ -1,0 +1,12 @@
+﻿node_modules/
+.env
+.env.*
+dist/
+.DS_Store
+.dropnow/
+dropnow.config.json
+*.actions.csv
+
+# Private notes, kept on this machine only
+docs/DECISIONS.md
+docs/SPEC.md

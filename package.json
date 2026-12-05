@@ -1,0 +1,42 @@
+{
+  "name": "dropnow",
+  "version": "0.1.0",
+  "description": "California DROP deletion-list processing for small data brokers. Runs inside your own environment.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mileschandler/DropNow.git"
+  },
+  "homepage": "https://dropnow.ai",
+  "bugs": {
+    "url": "https://github.com/mileschandler/DropNow/issues"
+  },
+  "private": true,
+  "type": "module",
+  "bin": {
+    "dropnow": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "csv-parse": "^5.5.6",
+    "csv-stringify": "^6.5.1",
+    "fflate": "^0.8.2",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.5"
+  }
+}

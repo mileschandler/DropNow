@@ -1,0 +1,12 @@
+{
+  "dataBrokerId": "0000",
+  "environment": "sandbox",
+  "stateDir": ".dropnow",
+  "store": {
+    "type": "postgres",
+    "selectSql": "SELECT p.id AS key, p.first_name, p.last_name, p.birth_date AS dob, p.postal_code AS zip, e.email, ph.phone FROM people p LEFT JOIN emails e ON e.person_id = p.id LEFT JOIN phones ph ON ph.person_id = p.id",
+    "deleteSql": "DELETE FROM people WHERE id = $1",
+    "optOutSql": "UPDATE people SET do_not_sell = true WHERE id = $1",
+    "exemptSql": "SELECT fcra_covered AS exempt FROM people WHERE id = $1"
+  }
+}

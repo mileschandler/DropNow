@@ -1,6 +1,26 @@
+<p align="center">
+  <img src=".github/assets/banner.png" alt="DropNow: California drawn in DROP hashes, beside a terminal running dropnow pull, match, apply, upload and status" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/dropnow"><img src="https://img.shields.io/npm/v/dropnow?color=6ee86e&labelColor=0b120e" alt="npm version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6ee86e?labelColor=0b120e" alt="Apache-2.0 license"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A520-6ee86e?labelColor=0b120e" alt="Node 20 or newer">
+</p>
+
+<p align="center">
+  <a href="https://dropnow.ai">Website</a> ·
+  <a href="https://dropnow.ai/cli/install/">Docs</a> ·
+  <a href="https://www.npmjs.com/package/dropnow">npm</a>
+</p>
+
 # DropNow
 
 DROP compliance for small data brokers.
+
+```sh
+npm install -g dropnow
+```
 
 California's Delete Act requires every registered data broker to pull CalPrivacy's
 DROP (Delete Request and Opt-out Platform) deletion lists at least every 45 days

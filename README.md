@@ -19,21 +19,23 @@ against CalPrivacy's published test vectors. It has not yet been run against the
 
 ## Quick start
 
-Requires Node 20+ (`.nvmrc` pins 22).
+Requires Node 20 or newer.
 
 ```sh
-npm install
-cp dropnow.config.example.json dropnow.config.json   # set dataBrokerId and store SQL
+npm install -g dropnow
+cp "$(npm root -g)/dropnow/dropnow.config.example.json" dropnow.config.json   # set dataBrokerId and store SQL
 export DROPNOW_API_KEY=...        # from DROP portal > Consumer Deletion Lists > API Key
 export DROPNOW_PG_URL=postgres://...
 
-npx tsx src/cli.ts pull           # download the next batch
-npx tsx src/cli.ts match          # read-only: hash your records, decide statuses
-npx tsx src/cli.ts apply          # dry run; add --execute to delete / opt out
-npx tsx src/cli.ts upload         # report Id,Status files to DROP
-npx tsx src/cli.ts status         # deadline check (exit 2 when urgent/overdue)
-npx tsx src/cli.ts hash Email anna.smith@domain.com
+dropnow pull                      # download the next batch
+dropnow match                     # read-only: hash your records, decide statuses
+dropnow apply                     # dry run; add --execute to delete / opt out
+dropnow upload                    # report Id,Status files to DROP
+dropnow status                    # deadline check (exit 2 when urgent/overdue)
+dropnow hash Email anna.smith@domain.com
 ```
+
+Or run without installing: `npx dropnow <command>`. Full guide: [dropnow.ai/cli/install](https://dropnow.ai/cli/install/).
 
 Local state (raw downloads, batches, suppression list, hash-chained audit log) lives in `.dropnow/`.
 
@@ -57,6 +59,8 @@ leave that field out for real use.
 ## Development
 
 ```sh
+npm install
+npx tsx src/cli.ts --help   # run from source
 npm test           # vitest
 npm run typecheck  # src and tests
 npm run build      # emits dist/

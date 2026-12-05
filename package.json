@@ -11,11 +11,16 @@
   "bugs": {
     "url": "https://github.com/mileschandler/DropNow/issues"
   },
-  "private": true,
   "type": "module",
   "bin": {
     "dropnow": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "LICENSE",
+    "SECURITY.md",
+    "dropnow.config.example.json"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -23,7 +28,8 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "commander": "^12.1.0",
@@ -38,5 +44,14 @@
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
     "vitest": "^2.1.5"
-  }
+  },
+  "keywords": [
+    "drop",
+    "delete-act",
+    "ccpa",
+    "california",
+    "data-broker",
+    "privacy",
+    "cli"
+  ]
 }

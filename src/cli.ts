@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module";
 import { Command } from "commander";
 import { AuditLog, verifyAuditLog } from "./audit.js";
 import { apiKeyFromEnv, loadConfig, openStore } from "./config.js";
@@ -8,8 +9,11 @@ import { StateDir } from "./state.js";
 import { LIST_TYPES, isListType, type ListType, type RawIdentifiers } from "./types.js";
 import * as workflow from "./workflow.js";
 
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
+
 const program = new Command()
   .name("dropnow")
+  .version(version)
   .description("Process California DROP deletion lists inside your own environment")
   .option("-c, --config <path>", "config file", "dropnow.config.json");
 

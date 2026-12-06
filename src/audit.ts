@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFile, readFile } from "node:fs/promises";
+import type { StateStorage } from "./storage.js";
 
 /** Where workflow steps record what they did. */
 export interface AuditWriter {
@@ -13,30 +13,34 @@ export interface AuditCheck {
   badLine?: number;
 }
 
+/** The storage key the audit log is appended to. */
+export const AUDIT_KEY = "audit";
+
 /**
- * Append-only JSONL audit log. Each entry carries the SHA-256 of the previous
- * line, so editing or removing an earlier entry breaks the chain
- * (`verifyAuditLog`). Dropping entries from the end is not detectable from the
- * file alone; that needs a copy of the latest hash kept elsewhere.
+ * Append-only JSONL audit log, kept under one key in the caller's storage. Each
+ * entry carries the SHA-256 of the previous line, so editing or removing an
+ * earlier entry breaks the chain (`verifyAuditLog`). Dropping entries from the
+ * end is not detectable from the log alone; that needs a copy of the latest
+ * hash kept elsewhere.
  *
  * Never write raw identifiers here: only work item ids and consumer keys.
  */
 export class AuditLog implements AuditWriter {
   private lastHash: string | null = null;
 
-  constructor(private readonly path: string) {}
+  constructor(private readonly storage: StateStorage) {}
 
   async write(event: string, data: Record<string, unknown> = {}): Promise<void> {
-    this.lastHash ??= lastLineHash(await readLines(this.path));
+    this.lastHash ??= lastLineHash(await readLines(this.storage));
     const line = JSON.stringify({ at: new Date().toISOString(), event, ...data, prev: this.lastHash });
-    await appendFile(this.path, line + "\n", "utf8");
+    await this.storage.append(AUDIT_KEY, line + "\n");
     this.lastHash = sha256hex(line);
   }
 }
 
-/** A missing log is intact (nothing has been written yet). */
-export async function verifyAuditLog(path: string): Promise<AuditCheck> {
-  const lines = await readLines(path);
+/** An empty log is intact (nothing has been written yet). */
+export async function verifyAuditLog(storage: StateStorage): Promise<AuditCheck> {
+  const lines = await readLines(storage);
   let prev = "";
   for (const [i, line] of lines.entries()) {
     let entry: { prev?: unknown };
@@ -51,13 +55,8 @@ export async function verifyAuditLog(path: string): Promise<AuditCheck> {
   return { ok: true, entries: lines.length };
 }
 
-async function readLines(path: string): Promise<string[]> {
-  try {
-    return (await readFile(path, "utf8")).split("\n").filter(Boolean);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
+async function readLines(storage: StateStorage): Promise<string[]> {
+  return ((await storage.get(AUDIT_KEY)) ?? "").split("\n").filter(Boolean);
 }
 
 function lastLineHash(lines: string[]): string {

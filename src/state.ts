@@ -1,13 +1,16 @@
-import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { AuditLog, verifyAuditLog, type AuditCheck, type AuditWriter } from "./audit.js";
+import type { StateStorage } from "./storage.js";
 import type { Batch, Outcome, WorkItem } from "./types.js";
 
-/** Batch ids are the download time, in a form that is a valid folder name and sorts by time. */
+/** Batch ids are the download time, in a form that is a valid key or folder name and sorts by time. */
 const BATCH_ID_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/;
 
 export function newBatchId(at: Date): string {
   return at.toISOString().replace(/[:.]/g, "-");
+}
+
+export function isBatchId(s: string): boolean {
+  return BATCH_ID_RE.test(s);
 }
 
 export function batchIdToDate(batchId: string): Date {
@@ -22,184 +25,111 @@ export interface ApplyMarker {
 }
 
 /**
- * Where DropNow keeps a cycle's state: downloaded batches, match results, what
- * has been applied and reported, the suppression list and the audit log.
- * `fileState` (a local folder) is the built-in implementation; anything that
- * keeps these durably can implement it (a database table, object storage...).
- *
- * Writes must be durable before the promise resolves: the cycle relies on, for
- * example, a saved download surviving a crash so DROP's batch is never lost.
+ * The storage keys. Values are UTF-8 text: JSON, JSON Lines, or Base64 for the
+ * raw download. Listed in spec/SDK.md section 12; every SDK uses the same keys.
  */
-export interface StateStore {
-  /** Optional one-time setup (create folders, tables...). Called before first use. */
-  init?(): Promise<void>;
-  latestBatch(): Promise<Batch | null>;
-  /** Persist the raw ZIP before it is parsed. */
-  saveDownload(batchId: string, bytes: Uint8Array): Promise<void>;
-  /** The latest download if it was saved but never parsed into a batch. */
-  unparsedDownload(): Promise<{ batchId: string; bytes: Uint8Array } | null>;
-  saveBatch(batch: Batch): Promise<void>;
-  /** Append to the list of every request ever received. Never shrinks. */
-  appendSuppression(items: WorkItem[], at: string): Promise<void>;
-  saveOutcomes(batchId: string, outcomes: Outcome[]): Promise<void>;
-  loadOutcomes(batchId: string): Promise<Outcome[] | null>;
-  applyMarker(batchId: string): Promise<ApplyMarker | null>;
-  /** Must keep the original start time if one is already recorded. */
-  markApplyStarted(batchId: string, at: Date): Promise<void>;
-  markApplyFinished(batchId: string, at: Date): Promise<void>;
-  saveUploaded(batchId: string, ids: string[]): Promise<void>;
-  loadUploaded(batchId: string): Promise<string[]>;
-  /** Tamper-evident log of every step. Never given raw identifiers. */
-  readonly audit: AuditWriter;
-  verifyAudit(): Promise<AuditCheck>;
-}
+export const KEYS = {
+  latest: "latest",
+  suppression: "suppression",
+  download: (id: string) => `batches/${id}/download`,
+  batch: (id: string) => `batches/${id}/batch`,
+  outcomes: (id: string) => `batches/${id}/outcomes`,
+  apply: (id: string) => `batches/${id}/apply`,
+  uploaded: (id: string) => `batches/${id}/uploaded`,
+} as const;
 
-/** State in a local folder (the CLI's default, `.dropnow`). */
-export function fileState(dir: string): StateDir {
-  return new StateDir(dir);
-}
-
-/**
- * Local state directory layout:
- *   batches/<batchId>/download.zip    the ZIP exactly as DROP returned it
- *   batches/<batchId>/batch.json      parsed work items
- *   batches/<batchId>/outcomes.json   decided statuses
- *   batches/<batchId>/apply.json      when store changes started / finished
- *   batches/<batchId>/uploaded.json   work item ids in files DROP accepted
- *   suppression.jsonl                 (list, hash) of every request ever received
- *   audit.jsonl                       hash-chained audit log
- */
-export class StateDir implements StateStore {
+/** What the cycle needs to remember, built on the caller's StateStorage. */
+export class CycleState {
   readonly audit: AuditLog;
 
-  constructor(readonly root: string) {
-    this.audit = new AuditLog(this.auditPath);
-  }
-
-  get auditPath(): string {
-    return join(this.root, "audit.jsonl");
+  constructor(private readonly storage: StateStorage) {
+    this.audit = new AuditLog(storage);
   }
 
   verifyAudit(): Promise<AuditCheck> {
-    return verifyAuditLog(this.auditPath);
-  }
-
-  private get batchesDir(): string {
-    return join(this.root, "batches");
-  }
-
-  private file(batchId: string, name: string): string {
-    return join(this.batchesDir, batchId, name);
-  }
-
-  async init(): Promise<void> {
-    await mkdir(this.batchesDir, { recursive: true });
+    return verifyAuditLog(this.storage);
   }
 
   private async latestBatchId(): Promise<string | null> {
-    let names: string[];
-    try {
-      names = await readdir(this.batchesDir);
-    } catch (err) {
-      if (isNotFound(err)) return null;
-      throw err;
-    }
-    return names.filter((n) => BATCH_ID_RE.test(n)).sort().pop() ?? null;
+    const id = await this.storage.get(KEYS.latest);
+    if (id === null) return null;
+    if (!isBatchId(id)) throw new Error(`State key "${KEYS.latest}" does not hold a batch id: ${id.slice(0, 40)}`);
+    return id;
+  }
+
+  private async readJson<T>(key: string): Promise<T | null> {
+    const text = await this.storage.get(key);
+    // A missing value is "none"; a corrupt one throws, so it is never mistaken for "none".
+    return text === null ? null : (JSON.parse(text) as T);
+  }
+
+  private writeJson(key: string, value: unknown): Promise<void> {
+    return this.storage.set(key, JSON.stringify(value));
   }
 
   async latestBatch(): Promise<Batch | null> {
     const id = await this.latestBatchId();
-    return id ? readJsonIfExists<Batch>(this.file(id, "batch.json")) : null;
+    return id ? this.readJson<Batch>(KEYS.batch(id)) : null;
   }
 
   /** Save the raw ZIP before parsing, so a crash cannot lose a batch DROP will not resend. */
   async saveDownload(batchId: string, bytes: Uint8Array): Promise<void> {
-    await mkdir(join(this.batchesDir, batchId), { recursive: true });
-    await writeAtomic(this.file(batchId, "download.zip"), bytes);
+    await this.storage.set(KEYS.download(batchId), Buffer.from(bytes).toString("base64"));
+    await this.storage.set(KEYS.latest, batchId);
   }
 
-  /** A download that was saved but never parsed into batch.json (interrupted pull). */
+  /** A download that was saved but never parsed into a batch (interrupted pull). */
   async unparsedDownload(): Promise<{ batchId: string; bytes: Uint8Array } | null> {
     const id = await this.latestBatchId();
-    if (!id || (await readJsonIfExists(this.file(id, "batch.json"))) !== null) return null;
-    try {
-      return { batchId: id, bytes: await readFile(this.file(id, "download.zip")) };
-    } catch (err) {
-      if (isNotFound(err)) return null;
-      throw err;
-    }
+    if (!id || (await this.storage.get(KEYS.batch(id))) !== null) return null;
+    const b64 = await this.storage.get(KEYS.download(id));
+    return b64 === null ? null : { batchId: id, bytes: new Uint8Array(Buffer.from(b64, "base64")) };
   }
 
-  async saveBatch(batch: Batch): Promise<void> {
-    await mkdir(join(this.batchesDir, batch.batchId), { recursive: true });
-    await writeJson(this.file(batch.batchId, "batch.json"), batch);
+  saveBatch(batch: Batch): Promise<void> {
+    return this.writeJson(KEYS.batch(batch.batchId), batch);
   }
 
   /** Record every received request so newly collected records can be screened later. */
   async appendSuppression(items: WorkItem[], at: string): Promise<void> {
     if (items.length === 0) return;
     const lines = items.map((i) => JSON.stringify({ list: i.list, hash: i.hash, at }));
-    await appendFile(join(this.root, "suppression.jsonl"), lines.join("\n") + "\n", "utf8");
+    await this.storage.append(KEYS.suppression, lines.join("\n") + "\n");
   }
 
   saveOutcomes(batchId: string, outcomes: Outcome[]): Promise<void> {
-    return writeJson(this.file(batchId, "outcomes.json"), outcomes);
+    return this.writeJson(KEYS.outcomes(batchId), outcomes);
   }
 
   loadOutcomes(batchId: string): Promise<Outcome[] | null> {
-    return readJsonIfExists<Outcome[]>(this.file(batchId, "outcomes.json"));
+    return this.readJson<Outcome[]>(KEYS.outcomes(batchId));
   }
 
   applyMarker(batchId: string): Promise<ApplyMarker | null> {
-    return readJsonIfExists<ApplyMarker>(this.file(batchId, "apply.json"));
+    return this.readJson<ApplyMarker>(KEYS.apply(batchId));
   }
 
   /** Keeps the original start time if an earlier apply was interrupted. */
   async markApplyStarted(batchId: string, at: Date): Promise<void> {
     if ((await this.applyMarker(batchId)) !== null) return;
-    await writeJson(this.file(batchId, "apply.json"), { startedAt: at.toISOString() } satisfies ApplyMarker);
+    await this.writeJson(KEYS.apply(batchId), { startedAt: at.toISOString() } satisfies ApplyMarker);
   }
 
   async markApplyFinished(batchId: string, at: Date): Promise<void> {
     const marker = await this.applyMarker(batchId);
-    await writeJson(this.file(batchId, "apply.json"), {
+    await this.writeJson(KEYS.apply(batchId), {
       startedAt: marker?.startedAt ?? at.toISOString(),
       finishedAt: at.toISOString(),
     } satisfies ApplyMarker);
   }
 
   saveUploaded(batchId: string, ids: string[]): Promise<void> {
-    return writeJson(this.file(batchId, "uploaded.json"), ids);
+    return this.writeJson(KEYS.uploaded(batchId), ids);
   }
 
   async loadUploaded(batchId: string): Promise<string[]> {
-    return (await readJsonIfExists<string[]>(this.file(batchId, "uploaded.json"))) ?? [];
+    return (await this.readJson<string[]>(KEYS.uploaded(batchId))) ?? [];
   }
 }
 
-function isNotFound(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === "ENOENT";
-}
-
-/** Write to a temp file and rename, so a crash never leaves a half-written file. */
-async function writeAtomic(path: string, data: string | Uint8Array): Promise<void> {
-  const tmp = `${path}.tmp`;
-  await writeFile(tmp, data);
-  await rename(tmp, path);
-}
-
-function writeJson(path: string, value: unknown): Promise<void> {
-  return writeAtomic(path, JSON.stringify(value, null, 2));
-}
-
-/** Missing file -> null. A corrupt file still throws, so it is never mistaken for "no data". */
-async function readJsonIfExists<T>(path: string): Promise<T | null> {
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (err) {
-    if (isNotFound(err)) return null;
-    throw err;
-  }
-  return JSON.parse(text) as T;
-}
+export type { AuditWriter };

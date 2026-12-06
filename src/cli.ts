@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { Command } from "commander";
 import { apiKeyFromEnv, CONFIG_GUIDE, initConfig, loadConfig, openStore } from "./config.js";
 import { hashForList } from "./hash.js";
-import { createDropNow, fileState, type DropNow } from "./index.js";
+import { fileStorage } from "./file-storage.js";
+import { createDropNow, type DropNow } from "./index.js";
 import { LIST_TYPES, isListType, type ListType, type RawIdentifiers } from "./types.js";
 
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
@@ -29,7 +30,7 @@ async function dropnow(): Promise<DropNow> {
     dataBrokerId: cfg.dataBrokerId,
     environment: cfg.environment,
     apiBaseUrl: cfg.apiBaseUrl,
-    state: fileState(cfg.stateDir),
+    storage: fileStorage(cfg.stateDir),
     store: () => openStore(cfg.store),
   });
 }

@@ -1,9 +1,7 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { AuditLog, verifyAuditLog } from "../src/audit.js";
+import { AuditLog, AUDIT_KEY, verifyAuditLog } from "../src/audit.js";
+import { memoryStorage } from "../src/storage.js";
 import { deadlineStatus } from "../src/deadlines.js";
 import { decideOutcomes, planActions } from "../src/decide.js";
 import { DropApiError, DropClient } from "../src/drop/client.js";
@@ -230,19 +228,18 @@ describe("batch ids", () => {
 
 describe("audit log", () => {
   it("chains entries across instances and detects tampering", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "dropnow-"));
-    const path = join(dir, "audit.jsonl");
-    expect(await verifyAuditLog(path)).toEqual({ ok: true, entries: 0 });
+    const storage = memoryStorage();
+    expect(await verifyAuditLog(storage)).toEqual({ ok: true, entries: 0 });
 
-    await new AuditLog(path).write("a", { n: 1 });
-    const log = new AuditLog(path);
+    await new AuditLog(storage).write("a", { n: 1 });
+    const log = new AuditLog(storage);
     await log.write("b", { n: 2 });
     await log.write("c", { n: 3 });
-    expect(await verifyAuditLog(path)).toEqual({ ok: true, entries: 3 });
+    expect(await verifyAuditLog(storage)).toEqual({ ok: true, entries: 3 });
 
-    const lines = (await readFile(path, "utf8")).split("\n");
+    const lines = (await storage.get(AUDIT_KEY))!.split("\n");
     lines[1] = lines[1]!.replace('"n":2', '"n":9');
-    await writeFile(path, lines.join("\n"));
-    expect(await verifyAuditLog(path)).toMatchObject({ ok: false, badLine: 3 });
+    await storage.set(AUDIT_KEY, lines.join("\n"));
+    expect(await verifyAuditLog(storage)).toMatchObject({ ok: false, badLine: 3 });
   });
 });

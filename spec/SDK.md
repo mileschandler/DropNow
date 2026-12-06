@@ -11,7 +11,7 @@ Contents: [Principles](#1-principles) · [Data types](#2-data-types) ·
 [Operations](#5-operations) · [Standardization and hashing](#6-standardization-and-hashing) ·
 [Matching and decisions](#7-matching-and-decisions) · [DROP API client](#8-drop-api-client) ·
 [File formats](#9-file-formats) · [Deadlines](#10-deadlines) · [Audit log](#11-audit-log) ·
-[Local state layout](#12-local-state-layout) · [Conformance](#13-conformance) ·
+[State keys](#12-state-keys) · [Conformance](#13-conformance) ·
 [Porting to another language](#14-porting-to-another-language)
 
 ## 1. Principles
@@ -19,15 +19,19 @@ Contents: [Principles](#1-principles) · [Data types](#2-data-types) ·
 1. **Everything is passed in.** An SDK MUST NOT read environment variables, config files
    or any other ambient setting. The API key, connection strings and options are
    arguments. Only a command-line tool built on the SDK may read the environment.
-2. **Nothing leaves the caller's environment except to DROP.** The only network calls an
+2. **The caller decides where state lives.** An SDK MUST NOT write files, temporary
+   files or anything else on its own. It keeps state only through the `StateStorage`
+   it is given (section 4.2): a database table, a key-value store, object storage, or a
+   folder if the caller wants one.
+3. **Nothing leaves the caller's environment except to DROP.** The only network calls an
    SDK makes are to the DROP API (section 8). Consumer records, hashes and the API key
    MUST NOT be sent anywhere else, and an SDK MUST NOT include telemetry.
-3. **The audit log never holds identifiers.** Only work item ids, consumer keys, counts
+4. **The audit log never holds identifiers.** Only work item ids, consumer keys, counts
    and file names.
-4. **One set of rules.** Standardization, hashing, status decisions, file names and
+5. **One set of rules.** Standardization, hashing, status decisions, file names and
    deadlines MUST produce exactly the outputs in `spec/vectors/`. One different character
    in a hash means a missed deletion.
-5. **Safe to repeat.** Every operation can be run again after a crash or failure and
+6. **Safe to repeat.** Every operation can be run again after a crash or failure and
    ends in the same place (section 5).
 
 ## 2. Data types
@@ -56,7 +60,7 @@ Field names are given in camelCase; use the target language's convention (sectio
 | `dataBrokerId` | yes | Exactly 4 digits, as a string. Otherwise error at creation. |
 | `environment` | yes | `sandbox` or `production`. Otherwise error at creation. |
 | `apiBaseUrl` | no | Send DROP requests here instead of the official address. For testing against a mock only. |
-| `state` | yes | A `StateStore` (section 4.2). |
+| `storage` | yes | A `StateStorage` (section 4.2): where the SDK keeps what it must remember between runs. |
 | `store` | for `match` and `apply` | A `Store` (section 4.1), or a function that creates one. Missing when needed: error "store is required…". |
 | `fetch` / HTTP client | no | Replaces the HTTP client, for proxies and tests. |
 | `now` | no | A clock, for tests. Default: the system clock. |
@@ -64,9 +68,6 @@ Field names are given in camelCase; use the target language's convention (sectio
 **Store ownership.** If `store` is an instance, the SDK MUST NOT close it: the caller
 owns it. If it is a function, the SDK calls it at the start of `match` and of `apply`
 (executing), and MUST close the store it created when that operation ends, also on error.
-
-**Initialization.** If the state store has `init`, the SDK MUST call it once, before the
-first operation that uses state.
 
 ## 4. Interfaces the caller implements
 
@@ -83,27 +84,32 @@ Where consumer records come from and how to act on them.
 | `isExempt(key)` | Optional. True if the consumer's information is exempt from deletion. Absent means never exempt. |
 | `close()` | Release connections. |
 
-### 4.2 StateStore
+### 4.2 StateStorage
 
-Where a cycle's state is kept. Every write MUST be durable before it returns.
+Where the SDK keeps what it must remember between runs. Three methods on string keys
+and UTF-8 string values; section 12 lists every key and what it holds.
 
 | Member | Contract |
 |---|---|
-| `init()` | Optional one-time setup. |
-| `latestBatch()` | The batch with the greatest `batchId` that has been saved, or null. |
-| `saveDownload(batchId, bytes)` | Persist the raw ZIP before parsing. MUST be atomic. |
-| `unparsedDownload()` | If the latest `batchId` has a saved download but no saved batch, return `{batchId, bytes}`; else null. |
-| `saveBatch(batch)` | Persist the parsed batch. |
-| `appendSuppression(items, at)` | Append `(list, hash, at)` for every item. Never shrinks. An empty list is a no-op. Duplicates are allowed. |
-| `saveOutcomes(batchId, outcomes)` / `loadOutcomes(batchId)` | Replace / read the decided outcomes, or null. |
-| `applyMarker(batchId)` | The `ApplyMarker`, or null. |
-| `markApplyStarted(batchId, at)` | Record `startedAt`. If a marker exists, MUST leave it unchanged. |
-| `markApplyFinished(batchId, at)` | Record `finishedAt`, keeping the existing `startedAt` (or `at` if none). |
-| `saveUploaded(batchId, ids)` / `loadUploaded(batchId)` | Replace / read the work item ids DROP has accepted. Read returns `[]` when none. |
-| `audit` | An audit writer: `write(event, data)` (section 11). |
-| `verifyAudit()` | Check the audit chain: `{ok, entries, badLine?}`. |
+| `get(key)` | The value stored under `key`, or null if there is none. |
+| `set(key, value)` | Replace the value. MUST be durable when it returns, and atomic: a reader sees the old value or the new one, never part of either. |
+| `append(key, text)` | Add `text` to the end of the value, creating it if missing. MUST be durable when it returns. Used only for the audit log and the suppression list, which only grow. |
 
-The built-in `fileState(dir)` implements this with the layout in section 12.
+An SDK SHOULD ship an in-memory `memoryStorage()` for tests and dry runs, and MUST NOT
+ship one that writes files. Durable storage is the caller's choice and the caller's code.
+
+Built on this, the SDK keeps the cycle state with these rules:
+
+- `latestBatch`: the batch under `batches/<latest>/batch`, or null.
+- `saveDownload(batchId, bytes)`: `set` the download (Base64), **then** `set` `latest`.
+- `unparsedDownload`: if `latest` has a download but no batch, return it; else null.
+- `appendSuppression(items, at)`: one `append` of `{"list","hash","at"}` lines. An
+  empty list is a no-op. Duplicates are allowed.
+- `markApplyStarted(batchId, at)`: if a marker exists, MUST leave it unchanged.
+- `markApplyFinished(batchId, at)`: keep the existing `startedAt` (or `at` if none).
+- `loadUploaded` returns `[]` when there is no value.
+- A missing value reads as "none"; a value that does not parse is an error, never "none".
+- `latest` that is not a valid `batchId` is an error.
 
 ## 5. Operations
 
@@ -181,7 +187,7 @@ No batch: `{batch: null, deadline: deadlineStatus(null, false, now)}`. Otherwise
 
 ### 5.6 `verifyAudit()` → `{ok, entries, badLine?}`
 
-Delegates to the state store (section 11).
+Reads the `audit` key (section 11).
 
 ### 5.7 `runCycle({execute = false})` → `CycleResult`
 
@@ -323,7 +329,7 @@ Vectors: `spec/vectors/deadlines.json`.
 
 ## 11. Audit log
 
-Append-only JSON Lines. Each line is one JSON object:
+Append-only JSON Lines under the `audit` key, written with `append`. Each line is one JSON object:
 `{"at": <ISO 8601 UTC>, "event": <name>, ...data, "prev": <hex SHA-256 of the previous line's exact text, or "" for the first>}`.
 Keys in that order, no whitespace (compact JSON).
 
@@ -334,25 +340,32 @@ Events: `download`, `batch.saved`, `match`, `action.delete`, `action.opt_out`,
 the hash of the line before, makes the log broken at that 1-based line. A missing log is
 intact with 0 entries. Dropping lines from the end is not detectable from the log alone.
 
-## 12. Local state layout
+## 12. State keys
 
-`fileState(dir)` SHOULD use this layout so that tools in different languages can share
-one state folder:
+Every SDK MUST use these keys and value formats, so that tools in different languages can
+share one storage.
 
-```
-<dir>/batches/<batchId>/download.zip   raw ZIP as DROP returned it
-<dir>/batches/<batchId>/batch.json     the Batch (section 2)
-<dir>/batches/<batchId>/outcomes.json  Outcome[]
-<dir>/batches/<batchId>/apply.json     ApplyMarker
-<dir>/batches/<batchId>/uploaded.json  accepted work item ids
-<dir>/suppression.jsonl                {"list","hash","at"} per line
-<dir>/audit.jsonl                      section 11
-```
+| Key | Value |
+|---|---|
+| `latest` | The newest `batchId`. |
+| `batches/<batchId>/download` | The raw ZIP as DROP returned it, Base64 (standard alphabet, padded). |
+| `batches/<batchId>/batch` | The Batch (section 2), JSON. |
+| `batches/<batchId>/outcomes` | `Outcome[]`, JSON. |
+| `batches/<batchId>/apply` | `ApplyMarker`, JSON. |
+| `batches/<batchId>/uploaded` | Accepted work item ids, JSON array. |
+| `suppression` | JSON Lines, `{"list","hash","at"}` per line. |
+| `audit` | JSON Lines, section 11. |
 
 - `batchId` = the download time as ISO 8601 UTC with `:` and `.` replaced by `-`, for
-  example `2026-12-03T17-00-00-000Z`. It sorts by time and is a valid folder name.
-- JSON files are written to `<file>.tmp` and renamed, so a crash never leaves half a file.
-- A missing file reads as "none"; a corrupt file is an error, never "none".
+  example `2026-12-03T17-00-00-000Z`. It sorts by time and is safe in keys, paths and
+  folder names.
+- Keys contain only letters, digits, `-` and `/`, so they map directly onto table rows,
+  object storage paths or file paths.
+
+*Non-normative:* the `dropnow` command stores these in a `.dropnow` folder:
+`batches/<batchId>/download.zip` (raw bytes), `batches/<batchId>/<name>.json`,
+`suppression.jsonl` and `audit.jsonl`, with `latest` read as the newest batch folder.
+That mapping is the command's, not the SDK's.
 
 ## 13. Conformance
 
@@ -366,7 +379,7 @@ An SDK conforms when it:
    resuming, store ownership, lazy API key.
 3. Passes all checks of the end-to-end sandbox run (a real Postgres and a mock DROP
    server), driven through that language's tool.
-4. Reads no environment variables.
+4. Reads no environment variables and writes no files.
 
 Cases marked `"source": "official"` come from CalPrivacy's documentation. Cases marked
 `"reference"` record the reference implementation's behavior.
@@ -379,7 +392,7 @@ Cases marked `"source": "official"` come from CalPrivacy's documentation. Cases 
   lowercasing does to non-ASCII letters, regex classes such as `\p{L}`, Base64 padding,
   date parsing that applies the local time zone, and integer division for `daysLeft`.
 - **Naming:** follow the language (`run_cycle`, `deleteConsumer` → `delete_consumer` in
-  Python). Behavior, JSON field names in state and audit files, and file formats MUST stay
+  Python). Behavior, state keys, JSON field names in state and audit values, and file formats MUST stay
   as specified.
 - **Async and streaming:** use the language's normal async model. `records()` SHOULD be a
   stream (async iterator, generator, channel).

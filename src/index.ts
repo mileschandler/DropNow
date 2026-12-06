@@ -6,13 +6,13 @@
  * strings come from (a secrets manager, its own config, env vars).
  *
  * ```ts
- * import { createDropNow, fileState, PostgresStore } from "dropnow";
+ * import { createDropNow, PostgresStore } from "dropnow";
  *
  * const dropnow = createDropNow({
  *   apiKey: secrets.dropApiKey,
  *   dataBrokerId: "1234",
  *   environment: "sandbox",
- *   state: fileState(".dropnow"),
+ *   storage: myStorage, // get / set / append, backed by whatever you run
  *   store: () => new PostgresStore({ connectionString: secrets.pgUrl, selectSql, deleteSql, optOutSql }),
  * });
  * const result = await dropnow.runCycle({ execute: true });
@@ -20,7 +20,8 @@
  */
 import type { AuditCheck } from "./audit.js";
 import { DropClient, type DropEnvironment } from "./drop/client.js";
-import type { StateStore } from "./state.js";
+import { CycleState } from "./state.js";
+import type { StateStorage } from "./storage.js";
 import type { Store } from "./stores/types.js";
 import * as workflow from "./workflow.js";
 
@@ -36,8 +37,13 @@ export interface DropNowOptions {
   environment: DropEnvironment;
   /** Send DROP requests to this address instead of the official API. Only for testing against a mock. */
   apiBaseUrl?: string;
-  /** Where batches, results and the audit log are kept. `fileState(dir)` for a local folder. */
-  state: StateStore;
+  /**
+   * Where batches, results, the suppression list and the audit log are kept:
+   * your own get / set / append storage (a database table, a key-value store,
+   * object storage...). DropNow never writes files itself. `memoryStorage()`
+   * keeps everything in memory, for tests and dry runs.
+   */
+  storage: StateStorage;
   /**
    * Your consumer records and how to act on them. Pass a function to have
    * DropNow open the store only for the steps that need it (match and apply) and
@@ -85,13 +91,12 @@ export function createDropNow(opts: DropNowOptions): DropNow {
     throw new Error('environment must be "sandbox" or "production"');
   }
 
-  let ready: Promise<void> | undefined;
+  const state = new CycleState(opts.storage);
   const deps = async (): Promise<workflow.Deps> => {
-    await (ready ??= opts.state.init?.() ?? Promise.resolve());
     return {
       cfg: { dataBrokerId: opts.dataBrokerId, environment: opts.environment },
-      state: opts.state,
-      audit: opts.state.audit,
+      state,
+      audit: state.audit,
       client: () => {
         const apiKey = typeof opts.apiKey === "function" ? opts.apiKey() : opts.apiKey;
         if (!apiKey) throw new Error("apiKey is required for steps that call DROP (pull and upload).");
@@ -116,30 +121,27 @@ export function createDropNow(opts: DropNowOptions): DropNow {
     apply: async (o = {}) => workflow.apply(await deps(), { execute: o.execute ?? false }),
     upload: async () => workflow.upload(await deps()),
     status: async () => workflow.status(await deps()),
-    verifyAudit: async () => {
-      await deps();
-      return opts.state.verifyAudit();
-    },
+    verifyAudit: () => state.verifyAudit(),
     runCycle: async (o = {}) => {
       const execute = o.execute ?? false;
       const result: CycleResult = { pull: null };
 
-      const latest = await opts.state.latestBatch();
+      const latest = await state.latestBatch();
       const unfinished =
         latest !== null &&
-        (await opts.state.loadUploaded(latest.batchId)).length < latest.items.length;
+        (await state.loadUploaded(latest.batchId)).length < latest.items.length;
       if (!unfinished) {
         result.pull = await api.pull();
         if (result.pull.kind !== "batch") return result;
       }
 
-      const batch = (await opts.state.latestBatch())!;
+      const batch = (await state.latestBatch())!;
       // Once apply has started, the saved outcomes are the record of what to report.
-      if ((await opts.state.applyMarker(batch.batchId)) === null) result.match = await api.match();
+      if ((await state.applyMarker(batch.batchId)) === null) result.match = await api.match();
       result.apply = await api.apply({ execute: false });
       if (!execute) return result;
 
-      if (!(await opts.state.applyMarker(batch.batchId))?.finishedAt && result.apply.deletes + result.apply.optOuts > 0) {
+      if (!(await state.applyMarker(batch.batchId))?.finishedAt && result.apply.deletes + result.apply.optOuts > 0) {
         result.apply = await api.apply({ execute: true });
       }
       result.upload = await api.upload();
@@ -165,7 +167,8 @@ export type { AuditCheck, AuditWriter } from "./audit.js";
 export type { DeadlineStatus } from "./deadlines.js";
 export { DropApiError, DropClient, DROP_BASE_URLS, type DropClientOptions, type DropEnvironment } from "./drop/client.js";
 export { hashForList } from "./hash.js";
-export { fileState, type ApplyMarker, type StateStore } from "./state.js";
+export type { ApplyMarker } from "./state.js";
+export { memoryStorage, type StateStorage } from "./storage.js";
 export { CsvStore, type CsvStoreOptions } from "./stores/csv.js";
 export { PostgresStore, type PostgresStoreOptions } from "./stores/postgres.js";
 export type { ConsumerRecord, Store } from "./stores/types.js";

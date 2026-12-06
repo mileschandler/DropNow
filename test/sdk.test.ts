@@ -1,9 +1,17 @@
 import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createDropNow, CsvStore, fileState, hashForList, type DropNowOptions, type Store } from "../src/index.js";
+import {
+  createDropNow,
+  CsvStore,
+  hashForList,
+  memoryStorage,
+  type DropNowOptions,
+  type StateStorage,
+  type Store,
+} from "../src/index.js";
 
 const emailHash = (e: string) => hashForList("Email", { email: e })!;
 
@@ -59,7 +67,7 @@ describe("SDK", () => {
       apiKey: "test-key",
       dataBrokerId: "4821",
       environment: "sandbox",
-      state: fileState(join(dir, "state")),
+      storage: memoryStorage(),
       store: csvStore,
       fetch: fake.fetchImpl,
       now: () => new Date("2026-12-03T17:00:00.000Z"),
@@ -102,6 +110,49 @@ describe("SDK", () => {
     expect(await readFile(actionsPath(), "utf8")).toBe("p1,delete\n"); // not applied twice
   });
 
+  it("keeps state only in the storage it is given, and writes no files", async () => {
+    // A store that lives in memory too, so the only thing that could write a file is the SDK.
+    const deleted: string[] = [];
+    const store: Store = {
+      name: "memory",
+      async *records() {
+        yield { key: "p1", identifiers: { email: "Solo@X.com" } };
+        yield { key: "p2", identifiers: { email: "other@x.com" } };
+      },
+      deleteConsumer: async (k) => void deleted.push(k),
+      optOutConsumer: async () => {},
+      close: async () => {},
+    };
+    const written: string[] = [];
+    const data = new Map<string, string>();
+    const storage: StateStorage = {
+      get: async (k) => data.get(k) ?? null,
+      set: async (k, v) => void (written.push(k), data.set(k, v)),
+      append: async (k, t) => void (written.push(k), data.set(k, (data.get(k) ?? "") + t)),
+    };
+    const before = await readdir(dir);
+    const dn = createDropNow({ ...options, storage, store });
+    const res = await dn.runCycle({ execute: true });
+
+    expect(res.upload).toMatchObject({ reported: 2, total: 2 });
+    expect(deleted).toEqual(["p1"]);
+    expect(await readdir(dir)).toEqual(before);
+    const batchId = (res.pull as { batchId: string }).batchId;
+    expect(new Set(written)).toEqual(
+      new Set([
+        "audit",
+        "latest",
+        "suppression",
+        `batches/${batchId}/download`,
+        `batches/${batchId}/batch`,
+        `batches/${batchId}/outcomes`,
+        `batches/${batchId}/apply`,
+        `batches/${batchId}/uploaded`,
+      ]),
+    );
+    expect(await dn.verifyAudit()).toMatchObject({ ok: true });
+  });
+
   it("never closes a store instance it was given", async () => {
     let closed = 0;
     const inner = csvStore();
@@ -127,7 +178,7 @@ describe("SDK", () => {
     await dn.match();
     expect(keyReads).toBe(1);
 
-    const noKey = createDropNow({ ...options, apiKey: undefined, state: fileState(join(dir, "other")) });
+    const noKey = createDropNow({ ...options, apiKey: undefined, storage: memoryStorage() });
     await expect(noKey.pull()).rejects.toThrow(/apiKey is required/);
   });
 
@@ -139,7 +190,7 @@ describe("SDK", () => {
 
 /** spec/SDK.md section 1: the SDK takes every setting as an argument. Only the CLI reads the environment. */
 describe("no environment variables in the SDK", () => {
-  const CLI_ONLY = new Set(["cli.ts", "config.ts"]);
+  const CLI_ONLY = new Set(["cli.ts", "config.ts", "file-storage.ts"]);
 
   async function sourceFiles(root: string): Promise<string[]> {
     const out: string[] = [];
@@ -151,7 +202,7 @@ describe("no environment variables in the SDK", () => {
     return out;
   }
 
-  it("only cli.ts and config.ts read process.env", async () => {
+  it("only the CLI reads process.env", async () => {
     const offenders: string[] = [];
     for (const file of await sourceFiles(join(import.meta.dirname, "..", "src"))) {
       if ((await readFile(file, "utf8")).includes("process.env")) offenders.push(file);
@@ -159,8 +210,22 @@ describe("no environment variables in the SDK", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the SDK entry does not import the CLI config", async () => {
-    const index = await readFile(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
-    expect(index).not.toMatch(/from "\.\/(config|cli)\.js"/);
+  it("only the CLI and the CSV store touch the file system", async () => {
+    // file-storage.ts is the CLI's .dropnow folder; CsvStore reads a file the caller names.
+    const allowed = new Set(["file-storage.ts", "csv.ts"]);
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(join(import.meta.dirname, "..", "src"))) {
+      if (allowed.has(basename(file))) continue;
+      if (/from "node:fs/.test(await readFile(file, "utf8"))) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("no SDK file imports the CLI or its config", async () => {
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(join(import.meta.dirname, "..", "src"))) {
+      if (/from "(\.\.?\/)+(config|cli)\.js"/.test(await readFile(file, "utf8"))) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
   });
 });

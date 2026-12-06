@@ -66,7 +66,7 @@ npm install dropnow
 ```
 
 ```ts
-import { createDropNow, fileState, type Store } from "dropnow";
+import { createDropNow, type StateStorage, type Store } from "dropnow";
 
 const people: Store = {
   name: "my-app",
@@ -80,11 +80,18 @@ const people: Store = {
   close: async () => {},
 };
 
+// Where DropNow keeps what it must remember between runs: any key-value place you choose.
+const storage: StateStorage = {
+  get: (key) => db.getState(key),                 // string, or null if missing
+  set: (key, value) => db.putState(key, value),   // replace, atomically
+  append: (key, text) => db.appendState(key, text),
+};
+
 const dropnow = createDropNow({
   apiKey: secrets.dropApiKey,      // passed in: the SDK never reads environment variables
   dataBrokerId: "1234",
   environment: "sandbox",
-  state: fileState(".dropnow"),    // or your own StateStore
+  storage,                         // the SDK writes no files of its own
   store: people,
 });
 
@@ -94,7 +101,8 @@ const result = await dropnow.runCycle({ execute: true });
 `runCycle` resumes where the last run stopped, so it is safe to call from a scheduled job.
 The individual steps are there too: `pull()`, `match()`, `apply({ execute })`, `upload()`,
 `status()` and `verifyAudit()`. `PostgresStore` and `CsvStore` are the built-in stores;
-`StateStore` is the interface for keeping state somewhere other than a local folder.
+`memoryStorage()` keeps state in memory, for tests and dry runs. The SDK never writes files;
+the `dropnow` command is what keeps its state in `.dropnow/`.
 
 The SDK's behavior is specified in [`spec/SDK.md`](spec/SDK.md), with shared test vectors in
 [`spec/vectors/`](spec/vectors/), so SDKs in other languages behave exactly the same.
@@ -137,7 +145,8 @@ npm run build      # emits dist/
 | `src/match.ts`, `src/decide.ts` | Matching, status rules (2/3/4/5), planning delete / opt-out actions |
 | `src/workflow.ts` | The pull → match → apply → upload cycle and its ordering rules |
 | `src/index.ts` | The SDK: `createDropNow`, `runCycle` and the public types |
-| `src/state.ts` | `StateStore` interface and the local state directory (atomic writes, crash recovery) |
+| `src/storage.ts`, `src/state.ts` | `StateStorage` (get / set / append) and the cycle state kept in it (crash recovery) |
+| `src/file-storage.ts` | The CLI's `.dropnow` folder |
 | `src/cli.ts`, `src/config.ts` | The CLI: reads the config file and environment, calls the SDK |
 | `src/deadlines.ts` | 45-day cycle, 30-day from 2027-01-01 (AB 883) |
 | `src/audit.ts` | Append-only, hash-chained JSONL audit log |

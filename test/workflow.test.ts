@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AuditLog, verifyAuditLog } from "../src/audit.js";
 import { DropClient } from "../src/drop/client.js";
 import { hashForList } from "../src/hash.js";
-import { newBatchId, StateDir } from "../src/state.js";
+import { fileStorage } from "../src/file-storage.js";
+import { CycleState, newBatchId } from "../src/state.js";
 import { CsvStore } from "../src/stores/csv.js";
 import { apply, match, pull, status, upload, type Deps } from "../src/workflow.js";
 
@@ -66,12 +66,12 @@ describe("processing cycle", () => {
     );
     drop = fakeDrop();
     clock = new Date("2026-12-03T17:00:00.000Z");
-    const state = new StateDir(join(dir, "state"));
-    await state.init();
+    // The CLI's folder storage, so these tests also cover the .dropnow layout.
+    const state = new CycleState(fileStorage(join(dir, "state")));
     deps = {
       cfg: { dataBrokerId: "4821", environment: "sandbox" },
       state,
-      audit: new AuditLog(state.auditPath),
+      audit: state.audit,
       client: () => drop.client,
       openStore: () =>
         new CsvStore({

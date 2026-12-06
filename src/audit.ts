@@ -1,6 +1,18 @@
 import { createHash } from "node:crypto";
 import { appendFile, readFile } from "node:fs/promises";
 
+/** Where workflow steps record what they did. */
+export interface AuditWriter {
+  write(event: string, data?: Record<string, unknown>): Promise<void>;
+}
+
+export interface AuditCheck {
+  ok: boolean;
+  entries: number;
+  /** 1-based line of the first entry that breaks the chain. */
+  badLine?: number;
+}
+
 /**
  * Append-only JSONL audit log. Each entry carries the SHA-256 of the previous
  * line, so editing or removing an earlier entry breaks the chain
@@ -9,7 +21,7 @@ import { appendFile, readFile } from "node:fs/promises";
  *
  * Never write raw identifiers here: only work item ids and consumer keys.
  */
-export class AuditLog {
+export class AuditLog implements AuditWriter {
   private lastHash: string | null = null;
 
   constructor(private readonly path: string) {}
@@ -23,7 +35,7 @@ export class AuditLog {
 }
 
 /** A missing log is intact (nothing has been written yet). */
-export async function verifyAuditLog(path: string): Promise<{ ok: boolean; entries: number; badLine?: number }> {
+export async function verifyAuditLog(path: string): Promise<AuditCheck> {
   const lines = await readLines(path);
   let prev = "";
   for (const [i, line] of lines.entries()) {

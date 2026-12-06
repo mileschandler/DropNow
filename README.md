@@ -54,6 +54,48 @@ Or run without installing: `npx dropnow <command>`. Full guide: [dropnow.ai/cli/
 
 Local state (raw downloads, batches, suppression list, hash-chained audit log) lives in `.dropnow/`.
 
+## Use it from code (SDK)
+
+The CLI is built on an SDK you can call from your own Node.js jobs. You supply two
+things: where consumer records come from, and how to delete and opt them out. DropNow
+does the rest: DROP's standardization and hashing rules, matching, statuses, deadlines,
+the audit log and reporting.
+
+```sh
+npm install dropnow
+```
+
+```ts
+import { createDropNow, fileState, type Store } from "dropnow";
+
+const people: Store = {
+  name: "my-app",
+  async *records() {
+    for await (const p of db.streamPeople()) {
+      yield { key: p.id, identifiers: { email: p.email, phone: p.phone } };
+    }
+  },
+  deleteConsumer: (key) => db.deletePerson(key),
+  optOutConsumer: (key) => db.optOutPerson(key),
+  close: async () => {},
+};
+
+const dropnow = createDropNow({
+  apiKey: secrets.dropApiKey,      // passed in: the SDK never reads environment variables
+  dataBrokerId: "1234",
+  environment: "sandbox",
+  state: fileState(".dropnow"),    // or your own StateStore
+  store: people,
+});
+
+const result = await dropnow.runCycle({ execute: true });
+```
+
+`runCycle` resumes where the last run stopped, so it is safe to call from a scheduled job.
+The individual steps are there too: `pull()`, `match()`, `apply({ execute })`, `upload()`,
+`status()` and `verifyAudit()`. `PostgresStore` and `CsvStore` are the built-in stores;
+`StateStore` is the interface for keeping state somewhere other than a local folder.
+
 ## Safety rules built in
 
 - `apply` changes nothing without `--execute`.
@@ -91,8 +133,9 @@ npm run build      # emits dist/
 | `src/stores/` | Postgres and CSV connectors (`Store` interface) |
 | `src/match.ts`, `src/decide.ts` | Matching, status rules (2/3/4/5), planning delete / opt-out actions |
 | `src/workflow.ts` | The pull → match → apply → upload cycle and its ordering rules |
-| `src/state.ts` | Local state directory (atomic writes, crash recovery) |
-| `src/cli.ts` | Thin command-line wrapper over `workflow.ts` |
+| `src/index.ts` | The SDK: `createDropNow`, `runCycle` and the public types |
+| `src/state.ts` | `StateStore` interface and the local state directory (atomic writes, crash recovery) |
+| `src/cli.ts`, `src/config.ts` | The CLI: reads the config file and environment, calls the SDK |
 | `src/deadlines.ts` | 45-day cycle, 30-day from 2027-01-01 (AB 883) |
 | `src/audit.ts` | Append-only, hash-chained JSONL audit log |
 

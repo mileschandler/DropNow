@@ -3,21 +3,21 @@
  * function over injected dependencies, so the CLI stays thin and the whole
  * cycle can be tested without a network or a database.
  */
-import type { AuditLog } from "./audit.js";
+import type { AuditWriter } from "./audit.js";
 import type { DropNowConfig } from "./config.js";
 import { deadlineStatus, type DeadlineStatus } from "./deadlines.js";
 import { decideOutcomes, planActions } from "./decide.js";
 import type { DropClient, UploadFile } from "./drop/client.js";
 import { parseDownloadZip, responseCsv, uploadFileName } from "./drop/files.js";
 import { matchBatch } from "./match.js";
-import { batchIdToDate, newBatchId, type StateDir } from "./state.js";
+import { batchIdToDate, newBatchId, type StateStore } from "./state.js";
 import type { Store } from "./stores/types.js";
 import { LIST_TYPES, Status, type Batch, type Outcome } from "./types.js";
 
 export interface Deps {
   cfg: Pick<DropNowConfig, "dataBrokerId" | "environment">;
-  state: StateDir;
-  audit: AuditLog;
+  state: StateStore;
+  audit: AuditWriter;
   /** Lazy, so steps that never call DROP do not need an API key. */
   client: () => DropClient;
   /** Lazy, so steps that never touch the store do not need a connection. */
@@ -27,13 +27,13 @@ export interface Deps {
 
 const now = (d: Deps): Date => d.now?.() ?? new Date();
 
-async function requireBatch(state: StateDir): Promise<Batch> {
+async function requireBatch(state: StateStore): Promise<Batch> {
   const batch = await state.latestBatch();
   if (!batch) throw new Error("No batch downloaded yet. Run `dropnow pull`.");
   return batch;
 }
 
-async function requireOutcomes(state: StateDir, batchId: string): Promise<Outcome[]> {
+async function requireOutcomes(state: StateStore, batchId: string): Promise<Outcome[]> {
   const outcomes = await state.loadOutcomes(batchId);
   if (!outcomes) throw new Error("No match results yet. Run `dropnow match`.");
   return outcomes;

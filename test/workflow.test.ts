@@ -75,7 +75,6 @@ describe("processing cycle", () => {
       client: () => drop.client,
       openStore: () =>
         new CsvStore({
-          type: "csv",
           path: join(dir, "people.csv"),
           keyColumn: "id",
           columns: { email: "email", phone: "phone" },
@@ -122,7 +121,7 @@ describe("processing cycle", () => {
     expect(await pull(deps)).toEqual({ kind: "no-data" });
 
     expect(await status(deps)).toMatchObject({ batch: { items: 4, reported: 4 }, deadline: { daysLeft: 45 } });
-    expect(await verifyAuditLog(deps.state.auditPath)).toMatchObject({ ok: true });
+    expect(await deps.state.verifyAudit()).toMatchObject({ ok: true });
     const suppression = await readFile(join(dir, "state", "suppression.jsonl"), "utf8");
     expect(suppression.trim().split("\n")).toHaveLength(4);
   });

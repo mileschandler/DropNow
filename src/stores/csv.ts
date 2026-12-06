@@ -4,8 +4,7 @@ import { parse } from "csv-parse";
 import type { RawIdentifiers } from "../types.js";
 import type { ConsumerRecord, Store } from "./types.js";
 
-export interface CsvStoreConfig {
-  type: "csv";
+export interface CsvStoreOptions {
   /** CSV export of consumer records, with a header row. */
   path: string;
   /** Column holding the consumer key. Defaults to the 1-based data row number. */
@@ -22,7 +21,7 @@ export interface CsvStoreConfig {
 export class CsvStore implements Store {
   readonly name = "csv";
 
-  constructor(private readonly cfg: CsvStoreConfig) {}
+  constructor(private readonly cfg: CsvStoreOptions) {}
 
   async *records(): AsyncIterable<ConsumerRecord> {
     const fields = Object.entries(this.cfg.columns) as [keyof RawIdentifiers, string][];

@@ -1,7 +1,7 @@
 {
   "name": "dropnow",
   "version": "0.1.1",
-  "description": "California DROP deletion-list processing for small data brokers. Runs inside your own environment.",
+  "description": "California DROP deletion-list processing for data brokers: an SDK and a CLI that run inside your own environment.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -12,6 +12,15 @@
     "url": "https://github.com/mileschandler/DropNow/issues"
   },
   "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "dropnow": "dist/cli.js"
   },
@@ -52,6 +61,7 @@
     "california",
     "data-broker",
     "privacy",
-    "cli"
+    "cli",
+    "sdk"
   ]
 }

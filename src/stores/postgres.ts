@@ -4,13 +4,16 @@ import type { ConsumerRecord, Store } from "./types.js";
 
 // Return DATE columns as "YYYY-MM-DD" strings. The default parser builds a Date
 // at local midnight, which can shift a date of birth by a day depending on the
-// machine's time zone and break NDZ matching.
-pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+// machine's time zone and break NDZ matching. Set on this store's pool only, so
+// a host app that also uses pg keeps its own parsing.
+const types = {
+  getTypeParser: ((oid: number, format?: "text" | "binary") =>
+    oid === pg.types.builtins.DATE ? (value: string) => value : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser,
+};
 
-export interface PostgresStoreConfig {
-  type: "postgres";
-  /** Connection string. Prefer the DROPNOW_PG_URL env var so it stays out of the config file. */
-  connectionString?: string;
+export interface PostgresStoreOptions {
+  /** Postgres connection string. Passed in by the caller; never read from the environment. */
+  connectionString: string;
   /**
    * SELECT returning one row per consumer. Must alias a `key` column plus any of:
    * first_name, last_name, dob, zip, email, phone, maid, vin, ctvid.
@@ -52,10 +55,9 @@ export class PostgresStore implements Store {
   readonly name = "postgres";
   private readonly pool: pg.Pool;
 
-  constructor(private readonly cfg: PostgresStoreConfig) {
-    const connectionString = cfg.connectionString ?? process.env.DROPNOW_PG_URL;
-    if (!connectionString) throw new Error("Postgres store needs connectionString or DROPNOW_PG_URL");
-    this.pool = new pg.Pool({ connectionString, max: 2 });
+  constructor(private readonly cfg: PostgresStoreOptions) {
+    if (!cfg.connectionString) throw new Error("PostgresStore needs a connectionString");
+    this.pool = new pg.Pool({ connectionString: cfg.connectionString, max: 2, types });
   }
 
   /** Streams through a server-side cursor in a read-only transaction. */

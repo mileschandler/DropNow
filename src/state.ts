@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { AuditLog, verifyAuditLog, type AuditCheck, type AuditWriter } from "./audit.js";
 import type { Batch, Outcome, WorkItem } from "./types.js";
 
 /** Batch ids are the download time, in a form that is a valid folder name and sorts by time. */
@@ -21,6 +22,44 @@ export interface ApplyMarker {
 }
 
 /**
+ * Where DropNow keeps a cycle's state: downloaded batches, match results, what
+ * has been applied and reported, the suppression list and the audit log.
+ * `fileState` (a local folder) is the built-in implementation; anything that
+ * keeps these durably can implement it (a database table, object storage...).
+ *
+ * Writes must be durable before the promise resolves: the cycle relies on, for
+ * example, a saved download surviving a crash so DROP's batch is never lost.
+ */
+export interface StateStore {
+  /** Optional one-time setup (create folders, tables...). Called before first use. */
+  init?(): Promise<void>;
+  latestBatch(): Promise<Batch | null>;
+  /** Persist the raw ZIP before it is parsed. */
+  saveDownload(batchId: string, bytes: Uint8Array): Promise<void>;
+  /** The latest download if it was saved but never parsed into a batch. */
+  unparsedDownload(): Promise<{ batchId: string; bytes: Uint8Array } | null>;
+  saveBatch(batch: Batch): Promise<void>;
+  /** Append to the list of every request ever received. Never shrinks. */
+  appendSuppression(items: WorkItem[], at: string): Promise<void>;
+  saveOutcomes(batchId: string, outcomes: Outcome[]): Promise<void>;
+  loadOutcomes(batchId: string): Promise<Outcome[] | null>;
+  applyMarker(batchId: string): Promise<ApplyMarker | null>;
+  /** Must keep the original start time if one is already recorded. */
+  markApplyStarted(batchId: string, at: Date): Promise<void>;
+  markApplyFinished(batchId: string, at: Date): Promise<void>;
+  saveUploaded(batchId: string, ids: string[]): Promise<void>;
+  loadUploaded(batchId: string): Promise<string[]>;
+  /** Tamper-evident log of every step. Never given raw identifiers. */
+  readonly audit: AuditWriter;
+  verifyAudit(): Promise<AuditCheck>;
+}
+
+/** State in a local folder (the CLI's default, `.dropnow`). */
+export function fileState(dir: string): StateDir {
+  return new StateDir(dir);
+}
+
+/**
  * Local state directory layout:
  *   batches/<batchId>/download.zip    the ZIP exactly as DROP returned it
  *   batches/<batchId>/batch.json      parsed work items
@@ -30,11 +69,19 @@ export interface ApplyMarker {
  *   suppression.jsonl                 (list, hash) of every request ever received
  *   audit.jsonl                       hash-chained audit log
  */
-export class StateDir {
-  constructor(readonly root: string) {}
+export class StateDir implements StateStore {
+  readonly audit: AuditLog;
+
+  constructor(readonly root: string) {
+    this.audit = new AuditLog(this.auditPath);
+  }
 
   get auditPath(): string {
     return join(this.root, "audit.jsonl");
+  }
+
+  verifyAudit(): Promise<AuditCheck> {
+    return verifyAuditLog(this.auditPath);
   }
 
   private get batchesDir(): string {

@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
 import { Command } from "commander";
-import { AuditLog, verifyAuditLog } from "./audit.js";
 import { apiKeyFromEnv, CONFIG_GUIDE, initConfig, loadConfig, openStore } from "./config.js";
-import { DropClient } from "./drop/client.js";
 import { hashForList } from "./hash.js";
-import { StateDir } from "./state.js";
+import { createDropNow, fileState, type DropNow } from "./index.js";
 import { LIST_TYPES, isListType, type ListType, type RawIdentifiers } from "./types.js";
-import * as workflow from "./workflow.js";
 
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 
@@ -17,20 +14,24 @@ const program = new Command()
   .description("Process California DROP deletion lists inside your own environment")
   .option("-c, --config <path>", "config file", "dropnow.config.json");
 
-async function deps(): Promise<workflow.Deps> {
+/**
+ * The CLI is a thin layer over the SDK: it reads the config file and the
+ * environment, passes them in, and prints the results.
+ */
+async function dropnow(): Promise<DropNow> {
   const cfg = await loadConfig(program.opts<{ config: string }>().config);
-  const state = new StateDir(cfg.stateDir);
-  await state.init();
-  return {
-    cfg,
-    state,
-    audit: new AuditLog(state.auditPath),
-    client: () => {
+  return createDropNow({
+    // Read only when a step calls DROP, so match and apply work without a key.
+    apiKey: () => {
       if (cfg.apiBaseUrl) console.warn(`Note: using custom DROP address ${cfg.apiBaseUrl} (not the official API).`);
-      return new DropClient({ apiKey: apiKeyFromEnv(), environment: cfg.environment, baseUrl: cfg.apiBaseUrl });
+      return apiKeyFromEnv();
     },
-    openStore: () => openStore(cfg.store),
-  };
+    dataBrokerId: cfg.dataBrokerId,
+    environment: cfg.environment,
+    apiBaseUrl: cfg.apiBaseUrl,
+    state: fileState(cfg.stateDir),
+    store: () => openStore(cfg.store),
+  });
 }
 
 program
@@ -53,7 +54,7 @@ program
   .command("pull")
   .description("Download the next deletion-list batch from DROP")
   .action(async () => {
-    const res = await workflow.pull(await deps());
+    const res = await (await dropnow()).pull();
     if (res.kind !== "batch") {
       if (res.kind === "no-data") console.log("No new data.");
       else if (res.retryAfterSeconds) console.log(`DROP is preparing the batch. Try again in about ${res.retryAfterSeconds} seconds.`);
@@ -69,7 +70,7 @@ program
   .command("match")
   .description("Match the latest batch against your store and decide statuses (read-only)")
   .action(async () => {
-    const res = await workflow.match(await deps());
+    const res = await (await dropnow()).match();
     const c = res.counts;
     console.log(`Scanned ${res.recordsScanned} records for batch ${res.batchId}.`);
     console.log(`Deleted ${c.deleted}, opted out ${c.optedOut}, exempted ${c.exempted}, not found ${c.notFound}.`);
@@ -86,7 +87,7 @@ program
   .description("Delete / opt out matched consumers (dry run unless --execute)")
   .option("--execute", "actually modify the store", false)
   .action(async (opts: { execute: boolean }) => {
-    const res = await workflow.apply(await deps(), opts);
+    const res = await (await dropnow()).apply(opts);
     if (res.executed) return console.log(`Deleted ${res.deletes} and opted out ${res.optOuts} consumers.`);
     console.log(`Dry run: would delete ${res.deletes} and opt out ${res.optOuts} consumers.`);
     console.log("Re-run with --execute to apply.");
@@ -96,7 +97,7 @@ program
   .command("upload")
   .description("Report statuses for the latest batch to DROP")
   .action(async () => {
-    const res = await workflow.upload(await deps());
+    const res = await (await dropnow()).upload();
     for (const r of res.rejected) console.error(`Rejected ${r.fileName}: ${r.message}`);
     console.log(`${res.reported} of ${res.total} work items are in files DROP accepted.`);
     console.log("DROP validates each record after accepting a file. Check the results in the DROP portal.");
@@ -107,7 +108,7 @@ program
   .command("status")
   .description("Show the current batch and deadline (exit code 2 when urgent or overdue)")
   .action(async () => {
-    const { batch, deadline } = await workflow.status(await deps());
+    const { batch, deadline } = await (await dropnow()).status();
     console.log(
       batch
         ? `Batch ${batch.batchId}: ${batch.reported} of ${batch.items} work items reported.`
@@ -149,8 +150,7 @@ program
   .command("verify-audit")
   .description("Check the audit log hash chain")
   .action(async () => {
-    const { state } = await deps();
-    const res = await verifyAuditLog(state.auditPath);
+    const res = await (await dropnow()).verifyAudit();
     console.log(
       res.ok ? `Audit log intact (${res.entries} entries).` : `Audit log broken at line ${res.badLine}.`,
     );

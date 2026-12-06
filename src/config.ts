@@ -1,9 +1,25 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { DropEnvironment } from "./drop/client.js";
-import { CsvStore, type CsvStoreConfig } from "./stores/csv.js";
-import { PostgresStore, type PostgresStoreConfig } from "./stores/postgres.js";
+import { CsvStore, type CsvStoreOptions } from "./stores/csv.js";
+import { PostgresStore, type PostgresStoreOptions } from "./stores/postgres.js";
 import type { Store } from "./stores/types.js";
+
+/*
+ * The CLI's configuration: the config file plus environment variables. This is
+ * the only module (with cli.ts) that reads the environment. The SDK takes every
+ * setting as an argument (docs/DECISIONS.md D-028).
+ */
+
+/** In the config file the connection string is optional: it usually comes from DROPNOW_PG_URL. */
+export interface PostgresStoreConfig extends Omit<PostgresStoreOptions, "connectionString"> {
+  type: "postgres";
+  connectionString?: string;
+}
+
+export interface CsvStoreConfig extends CsvStoreOptions {
+  type: "csv";
+}
 
 export interface DropNowConfig {
   /** 4-digit DROP data broker id, used in upload file names. */
@@ -42,8 +58,8 @@ export async function initConfig(path: string): Promise<string> {
 }
 
 /** The API key comes only from the environment, never from the config file. */
-export function apiKeyFromEnv(): string {
-  const key = process.env.DROPNOW_API_KEY;
+export function apiKeyFromEnv(env: NodeJS.ProcessEnv = process.env): string {
+  const key = env.DROPNOW_API_KEY;
   if (!key) {
     throw new Error(
       "Set the DROPNOW_API_KEY environment variable to your DROP API key " +
@@ -94,11 +110,17 @@ export async function loadConfig(path: string): Promise<DropNowConfig> {
   };
 }
 
-export function openStore(cfg: DropNowConfig["store"]): Store {
+export function openStore(cfg: DropNowConfig["store"], env: NodeJS.ProcessEnv = process.env): Store {
   switch (cfg.type) {
-    case "postgres":
-      return new PostgresStore(cfg);
-    case "csv":
-      return new CsvStore(cfg);
+    case "postgres": {
+      const { type: _type, connectionString, ...rest } = cfg;
+      const url = connectionString ?? env.DROPNOW_PG_URL;
+      if (!url) throw new Error("Set the DROPNOW_PG_URL environment variable (or store.connectionString) for the Postgres store.");
+      return new PostgresStore({ ...rest, connectionString: url });
+    }
+    case "csv": {
+      const { type: _type, ...rest } = cfg;
+      return new CsvStore(rest);
+    }
   }
 }

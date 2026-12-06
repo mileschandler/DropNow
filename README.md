@@ -96,6 +96,9 @@ The individual steps are there too: `pull()`, `match()`, `apply({ execute })`, `
 `status()` and `verifyAudit()`. `PostgresStore` and `CsvStore` are the built-in stores;
 `StateStore` is the interface for keeping state somewhere other than a local folder.
 
+The SDK's behavior is specified in [`spec/SDK.md`](spec/SDK.md), with shared test vectors in
+[`spec/vectors/`](spec/vectors/), so SDKs in other languages behave exactly the same.
+
 ## Safety rules built in
 
 - `apply` changes nothing without `--execute`.

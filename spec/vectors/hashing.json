@@ -1,0 +1,100 @@
+{
+  "description": "hashForList(list, identifiers) -> Base64 SHA-256, or null. Identifier fields: firstName, lastName, dob, zip, email, phone, maid, vin, ctvid. Missing fields are absent or null.",
+  "cases": [
+    {
+      "source": "official",
+      "list": "Email",
+      "identifiers": {
+        "email": "anna.smith@domain.com"
+      },
+      "hash": "KA18MT/ph6IHYjzT9zwETySDQyvSh87YuoSBpOQtkhE="
+    },
+    {
+      "source": "official",
+      "list": "Phone",
+      "identifiers": {
+        "phone": "+1(415)555-9317"
+      },
+      "hash": "vGM7y5n+hBXRSEAklhHDPCbysyNgYTmXdMcagGUOY8E="
+    },
+    {
+      "source": "official",
+      "list": "MAID",
+      "identifiers": {
+        "maid": "a3f1c2d4-5678-90ab-cdef-1234567890ab"
+      },
+      "hash": "250KY6lOgzYUB3EHrkbDCE2kMEZQE69SF38muhoDudI="
+    },
+    {
+      "source": "official",
+      "list": "NDZ",
+      "identifiers": {
+        "firstName": "Danielle",
+        "lastName": "Johnson",
+        "dob": "1985-07-04",
+        "zip": "91790"
+      },
+      "hash": "PQOfn1RffEKmqMmNAzDKKaoZCwxWbQZkQzPWmQo9REA="
+    },
+    {
+      "source": "official",
+      "list": "NameVIN",
+      "identifiers": {
+        "firstName": "Eve",
+        "lastName": "Genesis",
+        "vin": "1HGCM82633A004352"
+      },
+      "hash": "rtnDuXIe63jXYQQXW5r07GJ7lSsrib8+46QuKFwkOmk="
+    },
+    {
+      "source": "reference",
+      "note": "differently formatted input gives the official NDZ hash",
+      "list": "NDZ",
+      "identifiers": {
+        "firstName": " DANIELLE ",
+        "lastName": "johnson",
+        "dob": "7/4/1985",
+        "zip": "91790-1234"
+      },
+      "hash": "PQOfn1RffEKmqMmNAzDKKaoZCwxWbQZkQzPWmQo9REA="
+    },
+    {
+      "source": "reference",
+      "note": "no email",
+      "list": "Email",
+      "identifiers": {},
+      "hash": null
+    },
+    {
+      "source": "reference",
+      "note": "MAID shorter than 32 hex characters",
+      "list": "MAID",
+      "identifiers": {
+        "maid": "abc"
+      },
+      "hash": null
+    },
+    {
+      "source": "reference",
+      "note": "NDZ needs all four parts",
+      "list": "NDZ",
+      "identifiers": {
+        "firstName": "A",
+        "lastName": "B",
+        "dob": "1985-07-04"
+      },
+      "hash": null
+    },
+    {
+      "source": "reference",
+      "note": "VIN empty after standardization",
+      "list": "NameVIN",
+      "identifiers": {
+        "firstName": "A",
+        "lastName": "B",
+        "vin": " "
+      },
+      "hash": null
+    }
+  ]
+}

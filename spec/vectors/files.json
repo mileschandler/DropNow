@@ -1,0 +1,38 @@
+{
+  "description": "DROP file formats. Upload names: <YYYYMMDD>_<DataBrokerId>_<List>[_<suffix>].csv, date in UTC. Response CSV: header exactly Id,Status, LF line endings.",
+  "uploadFileNames": [
+    {
+      "date": "2026-12-03T17:00:00.000Z",
+      "dataBrokerId": "4821",
+      "list": "Email",
+      "suffix": null,
+      "name": "20261203_4821_Email.csv"
+    },
+    {
+      "date": "2026-12-03T23:30:00.000Z",
+      "dataBrokerId": "4821",
+      "list": "NDZ",
+      "suffix": "abc123",
+      "name": "20261203_4821_NDZ_abc123.csv"
+    }
+  ],
+  "responseCsv": [
+    {
+      "outcomes": [
+        {
+          "id": "EMAILsolo001",
+          "status": 3
+        },
+        {
+          "id": "EMAILshared1",
+          "status": 4
+        },
+        {
+          "id": "EMAILnobody1",
+          "status": 5
+        }
+      ],
+      "csv": "Id,Status\nEMAILsolo001,3\nEMAILshared1,4\nEMAILnobody1,5\n"
+    }
+  ]
+}

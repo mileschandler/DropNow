@@ -1,0 +1,153 @@
+{
+  "description": "decideOutcomes then planActions. matches maps work item id -> consumer keys whose hash matched. exempt lists consumer keys the store reports as exempt (only asked when exactly one consumer matched).",
+  "cases": [
+    {
+      "note": "one match deleted, shared email opted out, no match not found, exempt kept",
+      "items": [
+        {
+          "id": "EMAILsolo001",
+          "list": "Email"
+        },
+        {
+          "id": "EMAILshared1",
+          "list": "Email"
+        },
+        {
+          "id": "EMAILnobody1",
+          "list": "Email"
+        },
+        {
+          "id": "PHONEexempt1",
+          "list": "Phone"
+        }
+      ],
+      "matches": {
+        "EMAILsolo001": [
+          "p1"
+        ],
+        "EMAILshared1": [
+          "p2",
+          "p3"
+        ],
+        "PHONEexempt1": [
+          "p9"
+        ]
+      },
+      "exempt": [
+        "p9"
+      ],
+      "outcomes": [
+        {
+          "id": "EMAILsolo001",
+          "status": 3,
+          "consumerKeys": [
+            "p1"
+          ]
+        },
+        {
+          "id": "EMAILshared1",
+          "status": 4,
+          "consumerKeys": [
+            "p2",
+            "p3"
+          ]
+        },
+        {
+          "id": "EMAILnobody1",
+          "status": 5,
+          "consumerKeys": []
+        },
+        {
+          "id": "PHONEexempt1",
+          "status": 2,
+          "consumerKeys": [
+            "p9"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "action": "delete",
+          "consumerKey": "p1",
+          "workItemId": "EMAILsolo001"
+        },
+        {
+          "action": "opt_out",
+          "consumerKey": "p2",
+          "workItemId": "EMAILshared1"
+        },
+        {
+          "action": "opt_out",
+          "consumerKey": "p3",
+          "workItemId": "EMAILshared1"
+        }
+      ]
+    },
+    {
+      "note": "a consumer deleted by one item and opted out by another is only deleted; one action per consumer",
+      "items": [
+        {
+          "id": "EMAILaaaaaa1",
+          "list": "Email"
+        },
+        {
+          "id": "PHONEbbbbbb1",
+          "list": "Phone"
+        },
+        {
+          "id": "EMAILcccccc1",
+          "list": "Email"
+        }
+      ],
+      "matches": {
+        "EMAILaaaaaa1": [
+          "p1"
+        ],
+        "PHONEbbbbbb1": [
+          "p1",
+          "p2"
+        ],
+        "EMAILcccccc1": [
+          "p1"
+        ]
+      },
+      "exempt": [],
+      "outcomes": [
+        {
+          "id": "EMAILaaaaaa1",
+          "status": 3,
+          "consumerKeys": [
+            "p1"
+          ]
+        },
+        {
+          "id": "PHONEbbbbbb1",
+          "status": 4,
+          "consumerKeys": [
+            "p1",
+            "p2"
+          ]
+        },
+        {
+          "id": "EMAILcccccc1",
+          "status": 3,
+          "consumerKeys": [
+            "p1"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "action": "delete",
+          "consumerKey": "p1",
+          "workItemId": "EMAILaaaaaa1"
+        },
+        {
+          "action": "opt_out",
+          "consumerKey": "p2",
+          "workItemId": "PHONEbbbbbb1"
+        }
+      ]
+    }
+  ]
+}

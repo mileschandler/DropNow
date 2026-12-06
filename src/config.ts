@@ -8,7 +8,7 @@ import type { Store } from "./stores/types.js";
 /*
  * The CLI's configuration: the config file plus environment variables. This is
  * the only module (with cli.ts) that reads the environment. The SDK takes every
- * setting as an argument (docs/DECISIONS.md D-028).
+ * setting as an argument (spec/SDK.md, section 1).
  */
 
 /** In the config file the connection string is optional: it usually comes from DROPNOW_PG_URL. */

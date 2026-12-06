@@ -137,7 +137,7 @@ describe("SDK", () => {
   });
 });
 
-/** D-028: the SDK takes every setting as an argument. Only the CLI reads the environment. */
+/** spec/SDK.md section 1: the SDK takes every setting as an argument. Only the CLI reads the environment. */
 describe("no environment variables in the SDK", () => {
   const CLI_ONLY = new Set(["cli.ts", "config.ts"]);
 

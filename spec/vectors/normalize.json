@@ -1,0 +1,351 @@
+{
+  "description": "Standardization of one field. output null means no usable value. The hash of a single-value list is sha256Base64(output); names and dob are also hashed alone as parts of composites.",
+  "cases": [
+    {
+      "source": "official",
+      "field": "name",
+      "input": "Juan Pablo",
+      "output": "juanpablo",
+      "hash": "91hIbrbzNeqHs3o81O5yNrXUj7wDd2shvZ6THKi9qz8="
+    },
+    {
+      "source": "official",
+      "field": "name",
+      "input": "Martinez",
+      "output": "martinez",
+      "hash": "2wRPGbwBNxhShjRczx8GfS2c4cjvs4NJskeWloUNtp8="
+    },
+    {
+      "source": "official",
+      "field": "name",
+      "input": "María José",
+      "output": "mariajose",
+      "hash": "3VsywV/Fa+hXC9SFqmuszWhThL0Dyf6UelEDdsxJeKY="
+    },
+    {
+      "source": "official",
+      "field": "name",
+      "input": "O'Connor",
+      "output": "oconnor",
+      "hash": "eg+/30DL65dCm9uI9RLOzSfw1Et+V5hqtXhCO7YZNqw="
+    },
+    {
+      "source": "official",
+      "field": "name",
+      "input": "דוד",
+      "output": "דוד",
+      "hash": "m4LFnWfqjtywvdjHlgqUPu5+lb3ol9jttbjwG591/JE="
+    },
+    {
+      "source": "official",
+      "field": "name",
+      "input": "张",
+      "output": "张",
+      "hash": "9WoEn8wj8ev84f3WTLJPQFW8UZrPLpEK451DCDoc7PY="
+    },
+    {
+      "source": "official",
+      "field": "dob",
+      "input": "1776-07-04",
+      "output": "17760704",
+      "hash": "skXYXxBER6HQTZ3rXSZH1wVGLQ054mS5rbR/bwvzy4I="
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "O'Brien-Smith",
+      "output": "obriensmith"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Åsa Öberg",
+      "output": "asaoberg"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Muñoz",
+      "output": "munoz"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "José",
+      "output": "jose"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Zoe​",
+      "output": "zoe"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "  ",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": null,
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "김 민준",
+      "output": "김민준"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Иван",
+      "output": "ivan"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Ёлкин",
+      "output": "yolkin"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Щербаков",
+      "output": "shcherbakov"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Игорь",
+      "output": "igor"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Γιώργος",
+      "output": "giorgos"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Θεοδώρα",
+      "output": "theodora"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Straße",
+      "output": "strasse"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Łukasz",
+      "output": "lukasz"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Søren",
+      "output": "soren"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Þór",
+      "output": "thor"
+    },
+    {
+      "source": "reference",
+      "field": "name",
+      "input": "Æsa",
+      "output": "aesa"
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "1985-07-04",
+      "output": "19850704"
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "19850704",
+      "output": "19850704"
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "1985-07-04T00:00:00Z",
+      "output": "19850704"
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "7/4/1985",
+      "output": "19850704"
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "1985-02-30",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "1985-13-01",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "dob",
+      "input": "not a date",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": " 91790-1234 ",
+      "output": "91790"
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": "91790+1234",
+      "output": "91790"
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": "91790–1234",
+      "output": "91790"
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": "02134",
+      "output": "2134"
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": "00000",
+      "output": "0"
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": "K1A 0B1",
+      "output": "k1a0b"
+    },
+    {
+      "source": "reference",
+      "field": "zip",
+      "input": "-",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "email",
+      "input": " Anna.Smith+x@Domain.com ",
+      "output": "anna.smith+x@domain.com"
+    },
+    {
+      "source": "reference",
+      "field": "phone",
+      "input": "+1 (415) 555-9317 ext. 22",
+      "output": "4155559317"
+    },
+    {
+      "source": "reference",
+      "field": "phone",
+      "input": "415.555.9317 x9",
+      "output": "4155559317"
+    },
+    {
+      "source": "reference",
+      "field": "phone",
+      "input": "555-9317",
+      "output": "5559317"
+    },
+    {
+      "source": "reference",
+      "field": "phone",
+      "input": "n/a",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "vin",
+      "input": " 1HG-CM82633 A004352 ",
+      "output": "1hgcm82633a004352"
+    },
+    {
+      "source": "reference",
+      "field": "vin",
+      "input": "1HGCM82633A00435_2",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "vin",
+      "input": "AB12",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "vin",
+      "input": "1HGCM82633A0043521",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "maid",
+      "input": "A3F1C2D4-5678-90AB-CDEF-1234567890AB",
+      "output": "a3f1c2d4567890abcdef1234567890ab"
+    },
+    {
+      "source": "reference",
+      "field": "maid",
+      "input": "abc",
+      "output": null
+    },
+    {
+      "source": "reference",
+      "field": "ctvid",
+      "input": "Roku:AB-12",
+      "output": "rokuab12"
+    },
+    {
+      "source": "reference",
+      "field": "ctvid",
+      "input": "AB-12",
+      "output": null
+    }
+  ],
+  "unmappedNames": {
+    "description": "hasUnmappedChars(name): true when a Greek or Cyrillic letter is not in DROP's character mapping. Used only to warn.",
+    "cases": [
+      [
+        "Иван",
+        false
+      ],
+      [
+        "Straße",
+        false
+      ],
+      [
+        "Muñoz",
+        false
+      ],
+      [
+        "Ἀλέξης",
+        true
+      ]
+    ]
+  }
+}

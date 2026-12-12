@@ -100,8 +100,10 @@ const result = await dropnow.runCycle({ execute: true });
 
 `runCycle` resumes where the last run stopped, so it is safe to call from a scheduled job.
 The individual steps are there too: `pull()`, `match()`, `apply({ execute })`, `upload()`,
-`status()` and `verifyAudit()`. `PostgresStore` and `CsvStore` are the built-in stores;
-`memoryStorage()` keeps state in memory, for tests and dry runs. The SDK never writes files;
+`status()` and `verifyAudit()`. `PostgresStore` and `CsvStore` are the built-in stores.
+`PostgresStore` uses `pg`, an optional dependency that npm installs by default and that is
+loaded only when the store first queries; if you install with `--omit=optional`, the SDK and
+`CsvStore` still work. `memoryStorage()` keeps state in memory, for tests and dry runs. The SDK never writes files;
 the `dropnow` command is what keeps its state in `.dropnow/`.
 
 The SDK's behavior is specified in [`spec/SDK.md`](spec/SDK.md), with shared test vectors in

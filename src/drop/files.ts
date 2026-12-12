@@ -1,5 +1,4 @@
 import { parse } from "csv-parse/sync";
-import { stringify } from "csv-stringify/sync";
 import { strFromU8, unzipSync } from "fflate";
 import { isListType, type ListType, type Outcome, type WorkItem } from "../types.js";
 
@@ -81,10 +80,17 @@ export function uploadFileName({ date, dataBrokerId, list, suffix }: UploadNameP
   return `${yyyymmdd}_${dataBrokerId}_${list}${suffix ? `_${suffix}` : ""}.csv`;
 }
 
-/** Response CSV. The header must be exactly "Id,Status". */
+/**
+ * Response CSV. The header must be exactly "Id,Status", with LF line endings.
+ * Ids are 12 alphanumeric characters and statuses are integers, so no field
+ * ever needs quoting; an id that would is rejected rather than escaped.
+ */
 export function responseCsv(outcomes: Pick<Outcome, "id" | "status">[]): string {
-  return stringify(
-    outcomes.map((o) => [o.id, String(o.status)]),
-    { header: true, columns: ["Id", "Status"], record_delimiter: "\n" },
-  );
+  const lines = ["Id,Status"];
+  for (const o of outcomes) {
+    if (!ID_RE.test(o.id)) throw new Error(`Invalid work item id: ${JSON.stringify(o.id)}`);
+    if (!Number.isInteger(o.status)) throw new Error(`Invalid status for ${o.id}: ${String(o.status)}`);
+    lines.push(`${o.id},${o.status}`);
+  }
+  return lines.join("\n") + "\n";
 }

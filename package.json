@@ -1,7 +1,7 @@
 {
   "name": "dropnow",
   "version": "0.2.0",
-  "description": "California DROP deletion-list processing for data brokers: an SDK and a CLI that run inside your own environment.",
+  "description": "Process California DROP (Delete Act) deletion lists inside your own systems: an open-source CLI and SDK for data brokers to pull lists, match hashed identifiers, delete or opt out, and report statuses.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -53,11 +53,21 @@
   },
   "keywords": [
     "drop",
+    "drop-api",
     "delete-act",
+    "sb-362",
+    "calprivacy",
+    "cppa",
     "ccpa",
     "california",
     "data-broker",
+    "data-deletion",
+    "delete-request",
+    "opt-out",
     "privacy",
+    "privacy-compliance",
+    "compliance",
+    "sha256",
     "cli",
     "sdk"
   ],

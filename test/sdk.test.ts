@@ -8,6 +8,7 @@ import {
   CsvStore,
   hashForList,
   memoryStorage,
+  PostgresStore,
   type DropNowOptions,
   type StateStorage,
   type Store,
@@ -219,6 +220,21 @@ describe("no environment variables in the SDK", () => {
       if (/from "node:fs/.test(await readFile(file, "utf8"))) offenders.push(file);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("pg is optional: no file imports it at load time", async () => {
+    // PostgresStore loads pg with a dynamic import on first use, so the SDK and
+    // CsvStore work in installs that leave out optional dependencies.
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(join(import.meta.dirname, "..", "src"))) {
+      if (/^import (?!type )[^;]*from "pg"/m.test(await readFile(file, "utf8"))) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("a PostgresStore that never ran a query closes without loading pg", async () => {
+    const store = new PostgresStore({ connectionString: "postgres://unused", selectSql: "", deleteSql: "", optOutSql: "" });
+    await expect(store.close()).resolves.toBeUndefined();
   });
 
   it("no SDK file imports the CLI or its config", async () => {

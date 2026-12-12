@@ -1,15 +1,34 @@
-import pg from "pg";
+import type pg from "pg";
 import type { RawIdentifiers } from "../types.js";
 import type { ConsumerRecord, Store } from "./types.js";
+
+/**
+ * pg is an optional dependency, loaded the first time a PostgresStore talks to
+ * the database. Importing the SDK, or using only CsvStore, never loads it, and
+ * installs that leave out optional dependencies still work.
+ */
+let pgModule: Promise<typeof pg> | undefined;
+function loadPg(): Promise<typeof pg> {
+  pgModule ??= import("pg").then(
+    (m) => (m as { default?: typeof pg }).default ?? (m as unknown as typeof pg),
+    (err: unknown) => {
+      pgModule = undefined;
+      throw new Error("PostgresStore needs the pg package. Install it with `npm install pg`.", { cause: err });
+    },
+  );
+  return pgModule;
+}
 
 // Return DATE columns as "YYYY-MM-DD" strings. The default parser builds a Date
 // at local midnight, which can shift a date of birth by a day depending on the
 // machine's time zone and break NDZ matching. Set on this store's pool only, so
 // a host app that also uses pg keeps its own parsing.
-const types = {
-  getTypeParser: ((oid: number, format?: "text" | "binary") =>
-    oid === pg.types.builtins.DATE ? (value: string) => value : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser,
-};
+function dateAsText(lib: typeof pg) {
+  return {
+    getTypeParser: ((oid: number, format?: "text" | "binary") =>
+      oid === lib.types.builtins.DATE ? (value: string) => value : lib.types.getTypeParser(oid, format)) as typeof lib.types.getTypeParser,
+  };
+}
 
 export interface PostgresStoreOptions {
   /** Postgres connection string. Passed in by the caller; never read from the environment. */
@@ -53,18 +72,29 @@ function toIdentifiers(row: Record<string, unknown>): RawIdentifiers {
 
 export class PostgresStore implements Store {
   readonly name = "postgres";
-  private readonly pool: pg.Pool;
+  private poolPromise: Promise<pg.Pool> | undefined;
 
   constructor(private readonly cfg: PostgresStoreOptions) {
     if (!cfg.connectionString) throw new Error("PostgresStore needs a connectionString");
-    this.pool = new pg.Pool({ connectionString: cfg.connectionString, max: 2, types });
+  }
+
+  private pool(): Promise<pg.Pool> {
+    // A failed load is not cached, so a later call can retry after pg is installed.
+    this.poolPromise ??= loadPg().then(
+      (lib) => new lib.Pool({ connectionString: this.cfg.connectionString, max: 2, types: dateAsText(lib) }),
+      (err: unknown) => {
+        this.poolPromise = undefined;
+        throw err;
+      },
+    );
+    return this.poolPromise;
   }
 
   /** Streams through a server-side cursor in a read-only transaction. */
   async *records(): AsyncIterable<ConsumerRecord> {
     const selectSql = this.cfg.selectSql.trim().replace(/;+$/, "");
     const batchSize = this.cfg.batchSize ?? 5000;
-    const client = await this.pool.connect();
+    const client = await (await this.pool()).connect();
     try {
       await client.query("BEGIN READ ONLY");
       await client.query(`DECLARE ${CURSOR} NO SCROLL CURSOR FOR ${selectSql}`);
@@ -83,20 +113,24 @@ export class PostgresStore implements Store {
   }
 
   async deleteConsumer(key: string): Promise<void> {
-    await this.pool.query(this.cfg.deleteSql, [key]);
+    await (await this.pool()).query(this.cfg.deleteSql, [key]);
   }
 
   async optOutConsumer(key: string): Promise<void> {
-    await this.pool.query(this.cfg.optOutSql, [key]);
+    await (await this.pool()).query(this.cfg.optOutSql, [key]);
   }
 
   async isExempt(key: string): Promise<boolean> {
     if (!this.cfg.exemptSql) return false;
-    const { rows } = await this.pool.query<{ exempt: unknown }>(this.cfg.exemptSql, [key]);
+    const { rows } = await (await this.pool()).query<{ exempt: unknown }>(this.cfg.exemptSql, [key]);
     return rows[0]?.exempt === true;
   }
 
   async close(): Promise<void> {
-    await this.pool.end();
+    // Never connected: nothing to close, and no reason to load pg.
+    if (!this.poolPromise) return;
+    const pool = await this.poolPromise;
+    this.poolPromise = undefined;
+    await pool.end();
   }
 }

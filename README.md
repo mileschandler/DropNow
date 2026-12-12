@@ -11,12 +11,14 @@
 <p align="center">
   <a href="https://dropnow.ai">Website</a> ·
   <a href="https://dropnow.ai/cli/install/">Docs</a> ·
+  <a href="https://dropnow.ai/guides/hash-generator/">DROP hash generator</a> ·
   <a href="https://www.npmjs.com/package/dropnow">npm</a>
 </p>
 
 # DropNow
 
-DROP compliance for small data brokers.
+Process California DROP deletion lists inside your own systems. An open-source
+command-line tool and SDK for registered data brokers.
 
 ```sh
 npm install -g dropnow
